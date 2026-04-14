@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import contextlib
 import time
 from datetime import datetime
 from pathlib import Path
+import sys
 
 from stable_baselines3 import A2C, DQN, PPO
 from stable_baselines3.common.env_util import make_vec_env
@@ -26,6 +28,7 @@ N_ENVS = get_env_int("N_ENVS", 30)
 TOTAL_TIMESTEPS = get_env_int("TOTAL_TIMESTEPS", 4_000_000)
 EVAL_EPISODES = get_env_int("EVAL_EPISODES", 1)
 SEED = get_env_int("SEED", 42)
+ENABLE_FILE_LOG = get_env_int("ENABLE_FILE_LOG", 1)
 
 # Common defaults (agent can tune)
 A2C_KWARGS = dict(verbose=1, seed=SEED)
@@ -75,6 +78,21 @@ def make_train_env():
 # =========================================================
 
 
+class TeeStream:
+    def __init__(self, *streams):
+        self.streams = streams
+
+    def write(self, data):
+        for s in self.streams:
+            s.write(data)
+            s.flush()
+        return len(data)
+
+    def flush(self):
+        for s in self.streams:
+            s.flush()
+
+
 def build_model(vec_env):
     algo = ALGO.upper()
     if algo == "A2C":
@@ -91,9 +109,26 @@ def build_model(vec_env):
 def main() -> None:
     run_id = datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir = make_run_dir(run_id)
+    log_path = Path(run_dir) / "train.log"
+
+    # Convenience pointer for automated workflows that tune based on last run logs.
+    Path("latest_run.txt").write_text(f"{run_id}\n{log_path}\n", encoding="utf-8")
+
+    if ENABLE_FILE_LOG:
+        with log_path.open("w", encoding="utf-8") as log_file:
+            tee_out = TeeStream(sys.stdout, log_file)
+            tee_err = TeeStream(sys.stderr, log_file)
+            with contextlib.redirect_stdout(tee_out), contextlib.redirect_stderr(tee_err):
+                _run_once(run_id, run_dir, log_path)
+    else:
+        _run_once(run_id, run_dir, log_path)
+
+
+def _run_once(run_id: str, run_dir: Path, log_path: Path) -> None:
 
     print(f"[run] run_id={run_id}")
     print(f"[run] algo={ALGO}, n_envs={N_ENVS}, total_timesteps={TOTAL_TIMESTEPS}")
+    print(f"[run] log_file={log_path}")
 
     server_proc = launch_tetris_server()
     vec_env = None
@@ -125,7 +160,7 @@ def main() -> None:
             max_lines_removed=stats.max_lines_removed,
             mean_reward=stats.mean_reward,
             mean_lifetime=stats.mean_lifetime,
-            notes=f"policy={POLICY}; n_envs={N_ENVS}",
+            notes=f"policy={POLICY}; n_envs={N_ENVS}; log={log_path}",
         )
 
         print("[done] checkpoint:", ckpt)

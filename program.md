@@ -9,15 +9,17 @@ Improve Tetris RL performance by running a full single training run, then evalua
 - `prepare.py` is stable infra and should not be modified.
 - `train.py` is the only experiment file to modify (algorithm + step/reward + hyperparameters).
 - Each experiment should run once and append one row to `results.tsv`.
+- Use `runs/<run_id>/train.log` and `latest_run.txt` to inspect behavior and tune the next run.
 - The primary metric is `lines_removed` after training finishes.
 
 ## Loop
 1. Read current `results.tsv` and identify the best run.
-2. Propose one small, concrete change in `train.py`.
-3. Run one experiment:
+2. Read the latest `train.log` to find instability or learning patterns.
+3. Propose one small, concrete change in `train.py`.
+4. Run one experiment:
    - `python train.py`
-4. Compare results vs best baseline.
-5. Keep the change only if metrics improve or reveal useful tradeoffs.
+5. Compare results vs best baseline.
+6. Keep the change only if metrics improve or reveal useful tradeoffs.
 
 ## Allowed edits in `train.py`
 - Algorithm (`A2C`, `PPO`, `DQN`)
@@ -36,3 +38,4 @@ Improve Tetris RL performance by running a full single training run, then evalua
 ## Quick commands
 - Run one experiment: `python train.py`
 - Faster smoke test: `TOTAL_TIMESTEPS=20000 N_ENVS=2 EVAL_EPISODES=1 python train.py`
+- Windows PowerShell smoke test: `$env:TOTAL_TIMESTEPS=20000; $env:N_ENVS=2; $env:EVAL_EPISODES=1; python train.py`

@@ -8,6 +8,8 @@ This project is refactored into an autoresearch-style layout inspired by
 - `train.py` - single editable experiment file (algorithm + `env.step()` logic + hyperparameters + training loop)
 - `program.md` - instructions for autonomous research agents
 - `results.tsv` - experiment history table
+- `latest_run.txt` - pointer to latest run id and log path
+- `runs/<run_id>/train.log` - per-run training/evaluation log
 - `runs/<run_id>/model.zip` - saved checkpoints
 
 ## Requirements
@@ -16,13 +18,21 @@ This project is refactored into an autoresearch-style layout inspired by
 - `TetrisTCPserver_v0.6.jar` in project root
 
 ## Install
+Linux/macOS:
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 pip install -e .
 ```
 
-Or with `uv`:
+Windows (PowerShell):
+```powershell
+py -3 -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -e .
+```
+
+Or with `uv` (all platforms):
 ```bash
 uv sync
 ```
@@ -37,7 +47,13 @@ python train.py
 TOTAL_TIMESTEPS=20000 N_ENVS=2 EVAL_EPISODES=1 python train.py
 ```
 
+Windows PowerShell smoke test:
+```powershell
+$env:TOTAL_TIMESTEPS=20000; $env:N_ENVS=2; $env:EVAL_EPISODES=1; python train.py
+```
+
 ## Notes
 - Keep `prepare.py` stable and focus changes in `train.py`.
 - Training runs once for `TOTAL_TIMESTEPS`, then evaluation starts.
 - Primary evaluation metric in `results.tsv` is `lines_removed` (how many lines are cleared after each training run).
+- Each run writes full logs to `runs/<run_id>/train.log` for future tuning decisions.
