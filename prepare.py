@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import contextlib
 import csv
+import glob
 import os
+import shutil
 import socket
 import subprocess
 import time
@@ -30,13 +32,18 @@ DEFAULT_RUNS_DIR = ROOT / "runs"
 
 
 @dataclass(frozen=True)
-class EvalStats:
+class VecReplayStats:
     mean_reward: float
     mean_lines_removed: float
-    total_lines_removed: int
-    max_lines_removed: int
     mean_lifetime: float
-    episodes: int
+    episodes_finished: int
+    best_reward: float
+    best_game_id: int
+    best_ep_id: int
+    best_lines_removed: int
+    best_lifetime: int
+    best_replay_path: str
+    gif_path: str
 
 
 def ensure_jar_exists() -> None:
@@ -159,75 +166,98 @@ class TetrisEnv(gym.Env):
         return is_game_over, removed_lines, height, holes, np_image
 
 
-def evaluate_model(model: Any, episodes: int = 5, deterministic: bool = True, env_fn=None) -> EvalStats:
-    rewards = []
-    lines_removed = []
-    lifetimes = []
-
-    env = env_fn() if env_fn is not None else TetrisEnv()
-    try:
-        for _ in range(episodes):
-            obs, _ = env.reset()
-            done = False
-            total_reward = 0.0
-            last_info = {"removed_lines": 0, "lifetime": 0}
-            while not done:
-                action, _ = model.predict(obs, deterministic=deterministic)
-                obs, reward, terminated, truncated, info = env.step(int(action))
-                done = terminated or truncated
-                total_reward += float(reward)
-                last_info = info
-
-            rewards.append(total_reward)
-            lines_removed.append(int(last_info.get("removed_lines", 0)))
-            lifetimes.append(float(last_info.get("lifetime", 0)))
-    finally:
-        env.close()
-
-    return EvalStats(
-        mean_reward=float(np.mean(rewards)) if rewards else 0.0,
-        mean_lines_removed=float(np.mean(lines_removed)) if lines_removed else 0.0,
-        total_lines_removed=int(np.sum(lines_removed)) if lines_removed else 0,
-        max_lines_removed=int(np.max(lines_removed)) if lines_removed else 0,
-        mean_lifetime=float(np.mean(lifetimes)) if lifetimes else 0.0,
-        episodes=episodes,
-    )
-
-
-def generate_eval_gif(
+def evaluate_vecenv_and_save_best_gif(
     model: Any,
-    env_fn,
-    gif_path: Path,
-    max_steps: int = 3000,
-    fps: int = 12,
-    deterministic: bool = True,
-) -> tuple[int, int]:
-    frames = []
-    env = env_fn()
-    try:
-        obs, _ = env.reset()
-        done = False
-        steps = 0
-        last_lines = 0
+    vec_env: Any,
+    run_dir: Path,
+    test_steps: int = 1000,
+    log_every: int = 50,
+    gif_fps: int = 12,
+) -> VecReplayStats:
+    obs = vec_env.reset()
+    n_env = int(obs.shape[0])
 
-        while not done and steps < max_steps:
-            frame = obs
-            if frame is not None and frame.ndim == 3 and frame.shape[2] == 3:
-                frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            frames.append(frame)
+    replay_folder = Path(run_dir) / "replay"
+    if replay_folder.exists():
+        shutil.rmtree(replay_folder)
+    replay_folder.mkdir(parents=True, exist_ok=True)
 
-            action, _ = model.predict(obs, deterministic=deterministic)
-            obs, reward, terminated, truncated, info = env.step(int(action))
-            _ = reward
-            done = terminated or truncated
-            steps += 1
-            last_lines = int(info.get("removed_lines", last_lines))
-    finally:
-        env.close()
+    ep_id = np.zeros(n_env, dtype=int)
+    ep_steps = np.zeros(n_env, dtype=int)
+    cum_reward = np.zeros(n_env, dtype=float)
 
-    if frames:
-        imageio.mimsave(gif_path, frames, duration=1.0 / max(fps, 1), loop=0)
-    return steps, last_lines
+    finished_rewards = []
+    finished_lines = []
+    finished_lifetimes = []
+
+    max_reward = -1e18
+    max_game_id = 0
+    max_ep_id = 0
+    max_rm_lines = 0
+    max_lifetime = 0
+
+    for step in range(test_steps):
+        action, _ = model.predict(obs, deterministic=True)
+        obs, reward, done, info = vec_env.step(action)
+
+        if log_every > 0 and step % log_every == 0:
+            print(f"Step {step}")
+            print("Action: ", action)
+            print("reward=", reward, " done=", done)
+
+        for env_id in range(n_env):
+            cum_reward[env_id] += float(reward[env_id])
+            folder = replay_folder / str(env_id) / str(ep_id[env_id])
+            folder.mkdir(parents=True, exist_ok=True)
+            fname = folder / f"{ep_steps[env_id]:06d}.png"
+            cv2.imwrite(str(fname), obs[env_id])
+            ep_steps[env_id] += 1
+
+            if bool(done[env_id]):
+                ep_reward = float(cum_reward[env_id])
+                ep_lines = int(info[env_id].get("removed_lines", 0))
+                ep_lifetime = int(info[env_id].get("lifetime", 0))
+                finished_rewards.append(ep_reward)
+                finished_lines.append(ep_lines)
+                finished_lifetimes.append(ep_lifetime)
+
+                if ep_reward > max_reward:
+                    max_reward = ep_reward
+                    max_game_id = env_id
+                    max_ep_id = int(ep_id[env_id])
+                    max_rm_lines = ep_lines
+                    max_lifetime = ep_lifetime
+
+                ep_id[env_id] += 1
+                cum_reward[env_id] = 0.0
+                ep_steps[env_id] = 0
+
+    best_replay_path = replay_folder / str(max_game_id) / str(max_ep_id)
+    gif_path = Path(run_dir) / "replay.gif"
+    png_files = sorted(glob.glob(str(best_replay_path / "*.png")))
+    if png_files:
+        images = [imageio.imread(p) for p in png_files]
+        imageio.mimsave(gif_path, images, duration=1.0 / max(gif_fps, 1), loop=0)
+
+    print("After playing", n_env, "envs for", test_steps, "steps:")
+    print(" Max reward=", max_reward, " Best video:", best_replay_path)
+    print(" Removed lines=", max_rm_lines, " lifetime=", max_lifetime)
+    if png_files:
+        print(" GIF saved at", gif_path)
+
+    return VecReplayStats(
+        mean_reward=float(np.mean(finished_rewards)) if finished_rewards else 0.0,
+        mean_lines_removed=float(np.mean(finished_lines)) if finished_lines else 0.0,
+        mean_lifetime=float(np.mean(finished_lifetimes)) if finished_lifetimes else 0.0,
+        episodes_finished=len(finished_rewards),
+        best_reward=float(max_reward) if finished_rewards else 0.0,
+        best_game_id=int(max_game_id),
+        best_ep_id=int(max_ep_id),
+        best_lines_removed=int(max_rm_lines),
+        best_lifetime=int(max_lifetime),
+        best_replay_path=str(best_replay_path),
+        gif_path=str(gif_path),
+    )
 
 
 def append_result(

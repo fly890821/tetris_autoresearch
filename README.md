@@ -45,12 +45,12 @@ python train.py
 
 ## Quick smoke test
 ```bash
-TOTAL_TIMESTEPS=20000 N_ENVS=2 EVAL_EPISODES=1 python train.py
+TOTAL_TIMESTEPS=20000 N_ENVS=2 TEST_STEPS=200 python train.py
 ```
 
 Windows PowerShell smoke test:
 ```powershell
-$env:TOTAL_TIMESTEPS=20000; $env:N_ENVS=2; $env:EVAL_EPISODES=1; python train.py
+$env:TOTAL_TIMESTEPS=20000; $env:N_ENVS=2; $env:TEST_STEPS=200; python train.py
 ```
 
 ## Notes
@@ -59,4 +59,5 @@ $env:TOTAL_TIMESTEPS=20000; $env:N_ENVS=2; $env:EVAL_EPISODES=1; python train.py
 - Primary evaluation metric in `results.tsv` is `lines_removed` (how many lines are cleared after each training run).
 - Each run writes full logs to `runs/<run_id>/train.log` for future tuning decisions.
 - After evaluation, a replay GIF is generated at `runs/<run_id>/replay.gif`.
-- GIF controls: `GIF_FPS` (default `12`), `GIF_MAX_STEPS` (default `3000`).
+- Vectorized test controls: `TEST_STEPS` (default `1000`), `TEST_LOG_EVERY` (default `50`).
+- GIF control: `GIF_FPS` (default `12`).

@@ -38,5 +38,5 @@ Improve Tetris RL performance by running a full single training run, then evalua
 
 ## Quick commands
 - Run one experiment: `python train.py`
-- Faster smoke test: `TOTAL_TIMESTEPS=20000 N_ENVS=2 EVAL_EPISODES=1 python train.py`
-- Windows PowerShell smoke test: `$env:TOTAL_TIMESTEPS=20000; $env:N_ENVS=2; $env:EVAL_EPISODES=1; python train.py`
+- Faster smoke test: `TOTAL_TIMESTEPS=20000 N_ENVS=2 TEST_STEPS=200 python train.py`
+- Windows PowerShell smoke test: `$env:TOTAL_TIMESTEPS=20000; $env:N_ENVS=2; $env:TEST_STEPS=200; python train.py`

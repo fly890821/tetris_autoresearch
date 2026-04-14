@@ -12,8 +12,7 @@ from stable_baselines3.common.env_util import make_vec_env
 from prepare import (
     TetrisEnv,
     append_result,
-    evaluate_model,
-    generate_eval_gif,
+    evaluate_vecenv_and_save_best_gif,
     get_env_int,
     launch_tetris_server,
     make_run_dir,
@@ -27,11 +26,11 @@ ALGO = "A2C"  # A2C | PPO | DQN
 POLICY = "CnnPolicy"
 N_ENVS = get_env_int("N_ENVS", 30)
 TOTAL_TIMESTEPS = get_env_int("TOTAL_TIMESTEPS", 4_000_000)
-EVAL_EPISODES = get_env_int("EVAL_EPISODES", 1)
 SEED = get_env_int("SEED", 42)
 ENABLE_FILE_LOG = get_env_int("ENABLE_FILE_LOG", 1)
 GIF_FPS = get_env_int("GIF_FPS", 12)
-GIF_MAX_STEPS = get_env_int("GIF_MAX_STEPS", 3000)
+TEST_STEPS = get_env_int("TEST_STEPS", 1000)
+TEST_LOG_EVERY = get_env_int("TEST_LOG_EVERY", 50)
 
 # Common defaults (agent can tune)
 A2C_KWARGS = dict(verbose=1, seed=SEED)
@@ -131,6 +130,7 @@ def _run_once(run_id: str, run_dir: Path, log_path: Path) -> None:
 
     print(f"[run] run_id={run_id}")
     print(f"[run] algo={ALGO}, n_envs={N_ENVS}, total_timesteps={TOTAL_TIMESTEPS}")
+    print(f"[run] test_steps={TEST_STEPS}, test_log_every={TEST_LOG_EVERY}, gif_fps={GIF_FPS}")
     print(f"[run] log_file={log_path}")
 
     server_proc = launch_tetris_server()
@@ -148,43 +148,45 @@ def _run_once(run_id: str, run_dir: Path, log_path: Path) -> None:
         ckpt = Path(run_dir) / "model.zip"
         model.save(str(ckpt))
 
-        stats = evaluate_model(
+        stats = evaluate_vecenv_and_save_best_gif(
             model,
-            episodes=EVAL_EPISODES,
-            deterministic=True,
-            env_fn=make_train_env,
-        )
-        gif_path = Path(run_dir) / "replay.gif"
-        gif_steps, gif_lines = generate_eval_gif(
-            model=model,
-            env_fn=make_train_env,
-            gif_path=gif_path,
-            max_steps=GIF_MAX_STEPS,
-            fps=GIF_FPS,
-            deterministic=True,
+            vec_env=vec_env,
+            run_dir=run_dir,
+            test_steps=TEST_STEPS,
+            log_every=TEST_LOG_EVERY,
+            gif_fps=GIF_FPS,
         )
         append_result(
             run_id=run_id,
             algo=ALGO,
             train_seconds=train_seconds,
-            lines_removed=stats.total_lines_removed,
+            lines_removed=stats.best_lines_removed,
             mean_lines_removed=stats.mean_lines_removed,
-            max_lines_removed=stats.max_lines_removed,
+            max_lines_removed=stats.best_lines_removed,
             mean_reward=stats.mean_reward,
             mean_lifetime=stats.mean_lifetime,
-            notes=f"policy={POLICY}; n_envs={N_ENVS}; log={log_path}; gif={gif_path}",
+            notes=(
+                f"policy={POLICY}; n_envs={N_ENVS}; "
+                f"log={log_path}; gif={stats.gif_path}; replay={stats.best_replay_path}"
+            ),
         )
 
         print("[done] checkpoint:", ckpt)
         print(
             "[done] eval:",
-            f"lines_removed={stats.total_lines_removed},",
+            f"lines_removed={stats.best_lines_removed},",
             f"mean_lines_removed={stats.mean_lines_removed:.2f},",
-            f"max_lines_removed={stats.max_lines_removed},",
+            f"max_lines_removed={stats.best_lines_removed},",
             f"mean_reward={stats.mean_reward:.2f},",
-            f"mean_lifetime={stats.mean_lifetime:.2f}",
+            f"mean_lifetime={stats.mean_lifetime:.2f},",
+            f"episodes_finished={stats.episodes_finished}",
         )
-        print(f"[done] gif: {gif_path} (steps={gif_steps}, lines_removed={gif_lines})")
+        print(
+            "[done] replay:",
+            f"best_replay_path={stats.best_replay_path},",
+            f"gif={stats.gif_path},",
+            f"best_reward={stats.best_reward:.2f}",
+        )
     finally:
         if vec_env is not None:
             vec_env.close()
