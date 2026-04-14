@@ -11,6 +11,7 @@ This project is refactored into an autoresearch-style layout inspired by
 - `latest_run.txt` - pointer to latest run id and log path
 - `runs/<run_id>/train.log` - per-run training/evaluation log
 - `runs/<run_id>/model.zip` - saved checkpoints
+- `runs/<run_id>/replay.gif` - deterministic evaluation replay after training
 
 ## Requirements
 - Python 3.10+
@@ -57,3 +58,5 @@ $env:TOTAL_TIMESTEPS=20000; $env:N_ENVS=2; $env:EVAL_EPISODES=1; python train.py
 - Training runs once for `TOTAL_TIMESTEPS`, then evaluation starts.
 - Primary evaluation metric in `results.tsv` is `lines_removed` (how many lines are cleared after each training run).
 - Each run writes full logs to `runs/<run_id>/train.log` for future tuning decisions.
+- After evaluation, a replay GIF is generated at `runs/<run_id>/replay.gif`.
+- GIF controls: `GIF_FPS` (default `12`), `GIF_MAX_STEPS` (default `3000`).

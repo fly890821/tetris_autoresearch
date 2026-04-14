@@ -13,6 +13,7 @@ from prepare import (
     TetrisEnv,
     append_result,
     evaluate_model,
+    generate_eval_gif,
     get_env_int,
     launch_tetris_server,
     make_run_dir,
@@ -29,6 +30,8 @@ TOTAL_TIMESTEPS = get_env_int("TOTAL_TIMESTEPS", 4_000_000)
 EVAL_EPISODES = get_env_int("EVAL_EPISODES", 1)
 SEED = get_env_int("SEED", 42)
 ENABLE_FILE_LOG = get_env_int("ENABLE_FILE_LOG", 1)
+GIF_FPS = get_env_int("GIF_FPS", 12)
+GIF_MAX_STEPS = get_env_int("GIF_MAX_STEPS", 3000)
 
 # Common defaults (agent can tune)
 A2C_KWARGS = dict(verbose=1, seed=SEED)
@@ -151,6 +154,15 @@ def _run_once(run_id: str, run_dir: Path, log_path: Path) -> None:
             deterministic=True,
             env_fn=make_train_env,
         )
+        gif_path = Path(run_dir) / "replay.gif"
+        gif_steps, gif_lines = generate_eval_gif(
+            model=model,
+            env_fn=make_train_env,
+            gif_path=gif_path,
+            max_steps=GIF_MAX_STEPS,
+            fps=GIF_FPS,
+            deterministic=True,
+        )
         append_result(
             run_id=run_id,
             algo=ALGO,
@@ -160,7 +172,7 @@ def _run_once(run_id: str, run_dir: Path, log_path: Path) -> None:
             max_lines_removed=stats.max_lines_removed,
             mean_reward=stats.mean_reward,
             mean_lifetime=stats.mean_lifetime,
-            notes=f"policy={POLICY}; n_envs={N_ENVS}; log={log_path}",
+            notes=f"policy={POLICY}; n_envs={N_ENVS}; log={log_path}; gif={gif_path}",
         )
 
         print("[done] checkpoint:", ckpt)
@@ -172,6 +184,7 @@ def _run_once(run_id: str, run_dir: Path, log_path: Path) -> None:
             f"mean_reward={stats.mean_reward:.2f},",
             f"mean_lifetime={stats.mean_lifetime:.2f}",
         )
+        print(f"[done] gif: {gif_path} (steps={gif_steps}, lines_removed={gif_lines})")
     finally:
         if vec_env is not None:
             vec_env.close()

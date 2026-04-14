@@ -10,6 +10,7 @@ Improve Tetris RL performance by running a full single training run, then evalua
 - `train.py` is the only experiment file to modify (algorithm + step/reward + hyperparameters).
 - Each experiment should run once and append one row to `results.tsv`.
 - Use `runs/<run_id>/train.log` and `latest_run.txt` to inspect behavior and tune the next run.
+- Use `runs/<run_id>/replay.gif` for visual inspection after each run.
 - The primary metric is `lines_removed` after training finishes.
 
 ## Loop

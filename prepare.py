@@ -12,6 +12,7 @@ from typing import Any
 
 import cv2
 import gymnasium as gym
+import imageio.v2 as imageio
 import numpy as np
 from gymnasium import spaces
 
@@ -191,6 +192,42 @@ def evaluate_model(model: Any, episodes: int = 5, deterministic: bool = True, en
         mean_lifetime=float(np.mean(lifetimes)) if lifetimes else 0.0,
         episodes=episodes,
     )
+
+
+def generate_eval_gif(
+    model: Any,
+    env_fn,
+    gif_path: Path,
+    max_steps: int = 3000,
+    fps: int = 12,
+    deterministic: bool = True,
+) -> tuple[int, int]:
+    frames = []
+    env = env_fn()
+    try:
+        obs, _ = env.reset()
+        done = False
+        steps = 0
+        last_lines = 0
+
+        while not done and steps < max_steps:
+            frame = obs
+            if frame is not None and frame.ndim == 3 and frame.shape[2] == 3:
+                frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            frames.append(frame)
+
+            action, _ = model.predict(obs, deterministic=deterministic)
+            obs, reward, terminated, truncated, info = env.step(int(action))
+            _ = reward
+            done = terminated or truncated
+            steps += 1
+            last_lines = int(info.get("removed_lines", last_lines))
+    finally:
+        env.close()
+
+    if frames:
+        imageio.mimsave(gif_path, frames, duration=1.0 / max(fps, 1), loop=0)
+    return steps, last_lines
 
 
 def append_result(
