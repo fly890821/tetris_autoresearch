@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+results.tsv
+runs/
+sb3_log/
+replay/
+*.zip

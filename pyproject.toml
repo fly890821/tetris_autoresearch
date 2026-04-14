@@ -1,0 +1,16 @@
+[project]
+name = "tetris-autoresearch"
+version = "0.1.0"
+description = "Autoresearch-style RL experiments for TCP Tetris"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "gymnasium>=0.29.0",
+  "numpy>=1.24",
+  "opencv-python>=4.8",
+  "stable-baselines3[extra]>=2.3.0",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
